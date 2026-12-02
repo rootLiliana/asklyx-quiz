@@ -511,9 +511,9 @@ function OptionsBoard({ question, revealed }: { question: Game["questions"][numb
                 initial={{ opacity: 0, x: -8 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.8 }}
-                className="relative mt-3 inline-block rounded-full bg-red-500/25 px-3 py-1 text-xs font-extrabold text-red-200"
+                className="relative mt-3 inline-flex items-center gap-1.5 rounded-full bg-red-500/30 px-3.5 py-1.5 text-sm font-extrabold text-red-100 ring-1 ring-red-400/50 sm:text-base"
               >
-                Error más común: vale la pena aclararlo
+                ⚠️ Error más común: vale la pena aclararlo
               </motion.span>
             )}
           </motion.div>
@@ -570,7 +570,7 @@ function SessionStats({ stats, collapsible = false }: { stats: QuestionStat[]; c
       {stats.map((stat, i) => (
         <div key={i} className="grid gap-1.5">
           <p className="m-0 truncate text-sm font-semibold">{i + 1}. {stat.text}</p>
-          <PercentBar value={stat.percentage} />
+          <PercentBar value={stat.percentage} showValue />
         </div>
       ))}
       {stats.length === 0 && <p className="m-0 py-2 text-sm text-slate-400">Las estadísticas aparecen cuando llegan respuestas.</p>}

@@ -143,12 +143,70 @@ export function getCurrentQuestion(
     return null;
   }
 
-  return {
+  const base = {
     id: question.id,
     text: question.text,
     options: [...question.options],
     durationSeconds: game.questionDurationSeconds,
     remainingSeconds: Math.max(0, Math.ceil(remainingMs(game, now) / 1000)),
+  };
+
+  // La respuesta correcta solo sale cuando ya nadie puede contestar; antes,
+  // quien ya respondió podría soplársela a quien todavía no.
+  if (!isRevealed(game, now)) {
+    return { ...base, revealed: false as const };
+  }
+
+  return {
+    ...base,
+    revealed: true as const,
+    correctAnswer: question.correctAnswer,
+    explanation: question.explanation,
+  };
+}
+
+// Revelada = se acabó el tiempo (con la tolerancia de red) o ya contestaron todas.
+function isRevealed(game: Game, now: number): boolean {
+  const question = game.questions[game.currentQuestion];
+  if (!question) return false;
+  if (remainingMs(game, now) <= -ANSWER_GRACE_MS) return true;
+  return game.players.length > 0
+    && game.players.every((player) => player.answeredQuestions.includes(question.id));
+}
+
+export type PlayerResult =
+  | { revealed: false }
+  | {
+      revealed: true;
+      score: number;
+      // null: no contestó esta pregunta.
+      answer: { optionIndex: number | null; correct: boolean; points: number } | null;
+    };
+
+// Resultado de la alumna en la pregunta actual. Mientras la pregunta sigue
+// abierta no dice nada (ni el puntaje, que delataría si acertó).
+export function getPlayerResult(
+  code: string,
+  playerName: string,
+  now: number = Date.now(),
+): PlayerResult | null {
+  const game = findGame(code);
+  const player = game?.players.find((p: Player) => p.name === playerName);
+  const question = game?.questions[game.currentQuestion];
+
+  if (!game || !player || !question) {
+    return null;
+  }
+
+  if (!isRevealed(game, now)) {
+    return { revealed: false };
+  }
+
+  const answer = player.answers.find((item) => item.questionId === question.id);
+  return {
+    revealed: true,
+    score: player.score,
+    answer: answer ? { optionIndex: answer.optionIndex, correct: answer.correct, points: answer.points } : null,
   };
 }
 
@@ -162,8 +220,6 @@ export type SubmitAnswerResult =
       alreadyAnswered: boolean;
       timeUp: boolean;
       score: number;
-      correctAnswer: number;
-      explanation: string;
     };
 
 // El jugador se identifica por su nickname de sesión (no por un playerId que
@@ -187,10 +243,8 @@ export function submitAnswer(
     return { status: "STALE_QUESTION" };
   }
 
-  const reveal = { correctAnswer: question.correctAnswer, explanation: question.explanation };
-
   if (player.answeredQuestions.includes(question.id)) {
-    return { status: "OK", correct: false, alreadyAnswered: true, timeUp: false, score: player.score, ...reveal };
+    return { status: "OK", correct: false, alreadyAnswered: true, timeUp: false, score: player.score };
   }
 
   const remaining = remainingMs(game, now);
@@ -202,7 +256,7 @@ export function submitAnswer(
 
   if (timeUp || !validAnswer) {
     player.answers.push({ questionId: question.id, optionIndex: null, correct: false, points: 0, responseMs });
-    return { status: "OK", correct: false, alreadyAnswered: false, timeUp, score: player.score, ...reveal };
+    return { status: "OK", correct: false, alreadyAnswered: false, timeUp, score: player.score };
   }
 
   // Cada respuesta se cuenta UNA sola vez en las estadísticas.
@@ -215,7 +269,7 @@ export function submitAnswer(
   player.score += points;
   player.answers.push({ questionId: question.id, optionIndex: answer, correct, points, responseMs });
 
-  return { status: "OK", correct, alreadyAnswered: false, timeUp: false, score: player.score, ...reveal };
+  return { status: "OK", correct, alreadyAnswered: false, timeUp: false, score: player.score };
 }
 
 // Devuelve el juego y si con este paso terminó el quiz (solo una vez).

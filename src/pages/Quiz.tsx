@@ -6,7 +6,7 @@ import { API } from "../config/api";
 import { studentFetch } from "../lib/studentSession";
 import { Button, Card, LoadingDots, Owl, Screen, Spinner, TimerRing } from "../components/ui";
 import type { QuestionResponse, StudentQuestion } from "../types/QuestionResponse";
-import type { SubmitAnswerResponse } from "../types/SubmitAnswerResponse";
+import type { PlayerResult, SubmitAnswerResponse } from "../types/SubmitAnswerResponse";
 
 type View = "loading" | "waiting" | "question" | "finished" | "missing";
 
@@ -21,11 +21,16 @@ export default function Quiz() {
   const [screen, setScreen] = useState<View>(code ? "loading" : "missing");
   const [question, setQuestion] = useState<StudentQuestion | null>(null);
   const [timeLeft, setTimeLeft] = useState(0);
+  // Acuse de la respuesta (aún sin saber si acertó).
   const [result, setResult] = useState<SubmitAnswerResponse | null>(null);
+  // Resultado ya revelado de esta pregunta (si acertó y sus puntos).
+  const [outcome, setOutcome] = useState<Extract<PlayerResult, { revealed: true }> | null>(null);
+  const [score, setScore] = useState<number | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const questionId = useRef<string | null>(null);
+  const outcomeFor = useRef<string | null>(null);
 
   // Estado del juego cada 2 s. Una pregunta nueva reinicia la pantalla y
   // sincroniza el cronómetro con el tiempo que calcula el servidor.
@@ -49,8 +54,22 @@ export default function Quiz() {
             questionId.current = data.id;
             setTimeLeft(data.remainingSeconds);
             setResult(null);
+            setOutcome(null);
             setChosen(null);
             setNotice("");
+          }
+          if (data.revealed && outcomeFor.current !== data.id) {
+            // Ya nadie puede contestar: pedimos si acertó y sus puntos.
+            outcomeFor.current = data.id;
+            studentFetch(`/games/${encodeURIComponent(code)}/me`)
+              .then(async (me) => {
+                const mine: PlayerResult | null = me.ok ? await me.json() : null;
+                if (cancelled || questionId.current !== data.id) return;
+                if (!mine?.revealed) { outcomeFor.current = null; return; } // se reintenta
+                setOutcome(mine);
+                setScore(mine.score);
+              })
+              .catch(() => { outcomeFor.current = null; });
           }
           setQuestion(data);
           setScreen("question");
@@ -68,13 +87,13 @@ export default function Quiz() {
   }, [screen, navigate]);
 
   useEffect(() => {
-    if (screen !== "question" || result || timeLeft <= 0) return;
+    if (screen !== "question" || question?.revealed || timeLeft <= 0) return;
     const timer = setTimeout(() => setTimeLeft((prev) => Math.max(0, prev - 1)), 1000);
     return () => clearTimeout(timer);
-  }, [screen, result, timeLeft]);
+  }, [screen, question?.revealed, timeLeft]);
 
   const submitAnswer = async (answer: number) => {
-    if (!question || !code || result || sending) return;
+    if (!question || !code || result || sending || question.revealed) return;
 
     setSending(true);
     setChosen(answer);
@@ -153,30 +172,42 @@ export default function Quiz() {
     );
   }
 
+  const revealed = question.revealed ? question : null;
   const timeIsUp = timeLeft <= 0 && !result;
-  const locked = Boolean(result) || sending || timeIsUp;
+  const locked = Boolean(result) || sending || timeIsUp || Boolean(revealed);
+  // Tras recargar la página no sabemos qué eligió: lo da el servidor.
+  const mine = chosen ?? outcome?.answer?.optionIndex ?? null;
 
   const optionClass = (index: number) => {
-    if (result && index === result.correctAnswer) return "from-emerald-500/35 to-mint/20 ring-2 ring-mint text-white";
-    if (result && index === chosen) return "from-red-500/35 to-rose-500/20 ring-2 ring-red-400/80";
-    if (index === chosen && sending) return "from-pearl/30 to-lilac/20 ring-2 ring-pearl shadow-glow";
+    if (revealed && index === revealed.correctAnswer) return "from-emerald-500/35 to-mint/20 ring-2 ring-mint text-white";
+    if (revealed && index === mine) return "from-red-500/35 to-rose-500/20 ring-2 ring-red-400/80";
+    if (index === mine) return "from-pearl/30 to-lilac/20 ring-2 ring-pearl shadow-glow";
     if (locked) return "from-white/[0.04] to-white/[0.02] ring-1 ring-white/5 text-white/60";
     return "from-white/[0.07] to-white/[0.03] ring-1 ring-white/10 hover:ring-pearl/70 hover:from-white/[0.11]";
   };
 
-  const verdict = result
-    ? result.alreadyAnswered
-      ? { tone: "info", title: "Ya habías respondido", text: "Solo cuenta tu primera respuesta." }
-      : result.timeUp
-        ? { tone: "bad", title: "Se acabó el tiempo", text: "Esta respuesta llegó tarde y vale 0 puntos." }
-        : result.correct
-          ? { tone: "good", title: "¡Correcto!", text: `Llevas ${result.score} puntos.` }
-          : { tone: "bad", title: "Esta vez no", text: `Llevas ${result.score} puntos. ¡La siguiente es tuya!` }
-    : timeIsUp
-      ? { tone: "bad", title: "Tiempo agotado", text: "Espera la siguiente pregunta." }
-      : null;
+  const scoreText = score === null ? "" : ` Llevas ${score} puntos.`;
+  const verdict = revealed
+    ? outcome === null
+      ? { tone: "info", title: "Se acabó la pregunta", text: "Revisando tu respuesta…" }
+      : outcome.answer === null
+        ? { tone: "bad", title: "Tiempo agotado", text: `No alcanzaste a contestar.${scoreText}` }
+        : outcome.answer.correct
+          ? { tone: "good", title: "¡Correcto!", text: `+${outcome.answer.points} puntos.${scoreText}` }
+          : outcome.answer.optionIndex === null
+            ? { tone: "bad", title: "Se acabó el tiempo", text: `Tu respuesta llegó tarde y vale 0 puntos.${scoreText}` }
+            : { tone: "bad", title: "Esta vez no", text: `${scoreText.trim()} ¡La siguiente es tuya!`.trim() }
+    : result
+      ? result.alreadyAnswered
+        ? { tone: "info", title: "Ya habías respondido", text: "Solo cuenta tu primera respuesta. Espera a que se revele." }
+        : result.timeUp
+          ? { tone: "bad", title: "Llegó tarde", text: "Esta respuesta vale 0 puntos. Espera la respuesta correcta." }
+          : { tone: "info", title: "¡Respuesta enviada!", text: "Cuando se acabe el tiempo verás si acertaste." }
+      : timeIsUp
+        ? { tone: "bad", title: "Tiempo agotado", text: "En un momento verás la respuesta correcta." }
+        : null;
 
-  const celebrate = Boolean(result?.correct && !result.alreadyAnswered);
+  const celebrate = Boolean(outcome?.answer?.correct);
 
   return (
     <Screen center>
@@ -197,7 +228,7 @@ export default function Quiz() {
             <span className="font-display text-lg font-semibold text-slate-200">{nickname ?? "Pregunta"}</span>
           </div>
           <span className="rounded-full border border-yellow-400/40 bg-yellow-400/10 px-4 py-1.5 text-sm font-extrabold text-yellow-300 tabular-nums">
-            {result ? `${result.score} pts` : timeIsUp ? "0 pts" : `vale ${timeLeft * 100} pts`}
+            {revealed && score !== null ? `${score} pts` : result ? "Enviada" : timeIsUp ? "0 pts" : `vale ${timeLeft * 100} pts`}
           </span>
         </div>
 
@@ -214,15 +245,15 @@ export default function Quiz() {
               key={index}
               type="button"
               initial={{ opacity: 0, y: 12 }}
-              animate={result && index === chosen && !result.correct ? { opacity: 1, y: 0, x: [0, -6, 6, -4, 0] } : { opacity: 1, y: 0 }}
-              transition={{ delay: result ? 0 : 0.05 * index }}
+              animate={revealed && index === mine && index !== revealed.correctAnswer ? { opacity: 1, y: 0, x: [0, -6, 6, -4, 0] } : { opacity: 1, y: 0 }}
+              transition={{ delay: result || revealed ? 0 : 0.05 * index }}
               whileTap={locked ? undefined : { scale: 0.97 }}
               disabled={locked}
               onClick={() => void submitAnswer(index)}
               className={`flex min-h-20 items-center gap-4 rounded-2xl bg-gradient-to-r p-4 text-left text-lg font-bold break-words transition disabled:cursor-default sm:p-5 sm:text-xl ${optionClass(index)}`}
             >
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-pearl/15 font-display text-xl text-fuchsia-200">
-                {result && index === result.correctAnswer ? "✓" : LETTERS[index] ?? index + 1}
+                {revealed && index === revealed.correctAnswer ? "✓" : LETTERS[index] ?? index + 1}
               </span>
               <span className="min-w-0">{option}</span>
             </motion.button>
@@ -245,18 +276,18 @@ export default function Quiz() {
                   </h2>
                   <p className="m-0 mt-1 text-slate-200">{verdict.text}</p>
                 </div>
-                {result && (
+                {revealed && (
                   <div className="grid gap-3 border-t border-white/10 pt-3">
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <AnswerTag label="Respuesta correcta" text={question.options[result.correctAnswer] ?? ""} tone="good" />
-                      {chosen !== null && chosen !== result.correctAnswer && !result.alreadyAnswered && (
-                        <AnswerTag label="Tu respuesta" text={question.options[chosen] ?? ""} tone="bad" />
+                      <AnswerTag label="Respuesta correcta" text={question.options[revealed.correctAnswer] ?? ""} tone="good" />
+                      {mine !== null && mine !== revealed.correctAnswer && (
+                        <AnswerTag label="Tu respuesta" text={question.options[mine] ?? ""} tone="bad" />
                       )}
                     </div>
-                    {result.explanation && (
+                    {revealed.explanation && (
                       <div className="grid gap-1 rounded-xl bg-white/5 p-3.5">
                         <span className="text-xs font-extrabold uppercase tracking-wider text-fuchsia-300">¿Por qué?</span>
-                        <p className="m-0 leading-relaxed text-slate-100">{result.explanation}</p>
+                        <p className="m-0 leading-relaxed text-slate-100">{revealed.explanation}</p>
                       </div>
                     )}
                   </div>

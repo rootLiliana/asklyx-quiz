@@ -13,6 +13,7 @@ import { createGame,
     startGame, 
     getCurrentQuestion,  
      submitAnswer, 
+    getPlayerResult,
      nextQuestion, 
      getLeaderboard,
   startIcebreaker, 
@@ -360,14 +361,23 @@ app.post("/games/:code/answer", requireStudent, (req, res) => {
     return res.status(409).json({ code: "STALE_QUESTION", message: "The question already changed" });
   }
 
+  // Solo el acuse: si acertó y sus puntos llegan con /me cuando se revela la
+  // respuesta (así nadie puede soplar la correcta mientras otras contestan).
   res.json({
-    correct: result.correct,
     alreadyAnswered: result.alreadyAnswered,
     timeUp: result.timeUp,
-    score: result.score,
-    correctAnswer: result.correctAnswer,
-    explanation: result.explanation,
   });
+});
+
+// Resultado de la alumna en la pregunta actual (solo ya revelada).
+app.get("/games/:code/me", requireStudent, (req, res) => {
+  const result = getPlayerResult(getCodeParam(req), getAuthUser(req)?.nickname ?? "");
+
+  if (!result) {
+    return res.status(404).json({ message: "Player not found" });
+  }
+
+  res.json(result);
 });
 
 app.post("/games/:code/next", requireHost, async (req, res) => {

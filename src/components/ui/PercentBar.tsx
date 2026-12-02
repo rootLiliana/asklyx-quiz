@@ -9,7 +9,8 @@ function tier(value: number) {
 
 // Barra de % de aciertos con marcas en 60 y 80 para comparar de un vistazo,
 // y una etiqueta que dice qué significa ese número.
-export function PercentBar({ value, showChip = true }: { value: number; showChip?: boolean }) {
+// showValue: escribe el % al lado (donde no hay otro badge con el número).
+export function PercentBar({ value, showChip = true, showValue = false }: { value: number; showChip?: boolean; showValue?: boolean }) {
   const t = tier(value);
   const clamped = Math.max(0, Math.min(100, value));
 
@@ -25,6 +26,7 @@ export function PercentBar({ value, showChip = true }: { value: number; showChip
         <span aria-hidden="true" className="absolute inset-y-0 left-[60%] w-px bg-white/30" />
         <span aria-hidden="true" className="absolute inset-y-0 left-[80%] w-px bg-white/30" />
       </div>
+      {showValue && <span className="w-12 shrink-0 text-right font-display text-base font-semibold tabular-nums">{Math.round(value)}%</span>}
       {showChip && <span className={`w-20 shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-bold ${t.chip}`}>{t.label}</span>}
     </div>
   );

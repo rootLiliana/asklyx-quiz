@@ -193,8 +193,10 @@ function PodiumColumn({ player, style, step }: { player: Player | undefined; sty
       <div className="relative flex w-full flex-col items-center px-1 pb-2 text-center">
         <AnimatePresence>
           {revealed && player && (
+            // z-40: por encima de la nube que se desvanece y de los emojis (z-30),
+            // para que el nombre y los puntos se lean desde el primer momento.
             <motion.div
-              className="flex w-full flex-col items-center"
+              className="relative z-40 flex w-full flex-col items-center"
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: "spring", stiffness: 160, damping: 12 }}
@@ -210,7 +212,7 @@ function PodiumColumn({ player, style, step }: { player: Player | undefined; sty
               )}
               <span className="text-3xl sm:text-4xl md:text-5xl">{style.medal}</span>
               <span className={`mt-1 w-full break-words font-display leading-tight ${style.nameClass}`}>{player.name}</span>
-              <span className="mt-1 rounded-full bg-black/30 px-2 py-0.5 font-mono text-xs sm:text-sm font-bold text-white/90">
+              <span className="mt-1 rounded-full bg-black/60 px-2 py-0.5 font-mono text-xs sm:text-sm font-bold text-white shadow-lg backdrop-blur-sm">
                 {player.score.toLocaleString("es-MX")} pts
               </span>
             </motion.div>

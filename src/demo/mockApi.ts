@@ -51,7 +51,8 @@ const state = {
   index: 0,
   startedAt: Date.now(),
   score: 0,
-  answered: new Set<string>(),
+  // Respuesta de Sofi por pregunta (para /me).
+  answered: new Map<string, { optionIndex: number | null; correct: boolean; points: number }>(),
 };
 
 const listeners = new Set<() => void>();
@@ -88,6 +89,13 @@ export const demo = {
   },
 };
 
+const GRACE_MS = 1500;
+
+// En la vista previa Sofi juega con alumnas imaginarias: se revela al acabar el tiempo.
+function isRevealed() {
+  return remainingMs() <= -GRACE_MS;
+}
+
 function remainingMs() {
   return DURATION_SECONDS * 1000 - (Date.now() - state.startedAt);
 }
@@ -102,26 +110,36 @@ function handle(path: string, init?: RequestInit): Response {
   if (/^\/games\/[^/]+\/question$/.test(path)) {
     if (state.phase === "waiting") return json({ waiting: true });
     if (state.phase === "finished" || !current) return json({ finished: true });
-    return json({
+    const base = {
       id: current.id,
       text: current.text,
       options: current.options,
       durationSeconds: DURATION_SECONDS,
       remainingSeconds: Math.max(0, Math.ceil(remainingMs() / 1000)),
-    });
+    };
+    // Igual que el servidor: la correcta solo cuando ya nadie puede contestar.
+    return json(isRevealed()
+      ? { ...base, revealed: true, correctAnswer: current.correctAnswer, explanation: current.explanation }
+      : { ...base, revealed: false });
+  }
+
+  if (/^\/games\/[^/]+\/me$/.test(path) && current) {
+    if (!isRevealed()) return json({ revealed: false });
+    return json({ revealed: true, score: state.score, answer: state.answered.get(current.id) ?? null });
   }
 
   if (/^\/games\/[^/]+\/answer$/.test(path) && current) {
     const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { questionId?: string; answer?: number };
     if (body.questionId !== current.id) return json({ code: "STALE_QUESTION" }, 409);
-    const reveal = { correctAnswer: current.correctAnswer, explanation: current.explanation };
-    if (state.answered.has(current.id)) return json({ correct: false, alreadyAnswered: true, timeUp: false, score: state.score, ...reveal });
-    state.answered.add(current.id);
+    if (state.answered.has(current.id)) return json({ alreadyAnswered: true, timeUp: false });
     const remaining = remainingMs();
-    const timeUp = remaining <= -1500;
+    const timeUp = remaining <= -GRACE_MS;
     const correct = !timeUp && body.answer === current.correctAnswer;
-    if (correct) state.score += Math.max(0, Math.ceil(remaining / 1000)) * 100;
-    return json({ correct, alreadyAnswered: false, timeUp, score: state.score, ...reveal });
+    const points = correct ? Math.max(0, Math.ceil(remaining / 1000)) * 100 : 0;
+    state.score += points;
+    state.answered.set(current.id, { optionIndex: timeUp ? null : body.answer ?? null, correct, points });
+    // Solo el acuse; si acertó se sabe al revelar (/me).
+    return json({ alreadyAnswered: false, timeUp });
   }
 
   if (/^\/games\/[^/]+\/leaderboard$/.test(path)) {
