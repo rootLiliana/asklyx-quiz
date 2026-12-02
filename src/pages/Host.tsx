@@ -22,7 +22,7 @@ const TAB_META: Record<Tab, { label: string; title: string; description: string;
   quizzes: { label: "Quizzes", title: "Quizzes", description: "Tus quizzes guardados. Ábrelos para editarlos o duplicarlos.", icon: "book" },
   attendance: { label: "Asistencia", title: "Asistencia", description: "Quién vino a cada clase del grupo.", icon: "check" },
   results: { label: "Resultados", title: "Resultados", description: "Cómo les fue en cada quiz en vivo.", icon: "chart" },
-  report: { label: "Reporte", title: "Reporte del grupo", description: "Asistencia, Lilihoot y prácticas de cada alumna, para descargar.", icon: "report" },
+  report: { label: "Reporte", title: "Reporte por grupo", description: "Asistencia, Lilihoot y prácticas de cada alumna, separado por grupo y para descargar.", icon: "report" },
   users: { label: "Usuarias", title: "Usuarias", description: "Cuentas, grupos y restablecimiento de contraseñas.", icon: "users" },
 };
 

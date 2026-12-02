@@ -4,7 +4,7 @@
 import type { AttendanceStatus, GroupAttendanceMatrix } from "../types/Host";
 import type { SessionResultDetail } from "../types/Results";
 
-// --- Criterios (si cambian, se actualiza el texto de CRITERIA) ---
+// --- Criterios (si cambian, se actualiza el texto de criteria()) ---
 // Retardo y falta justificada cuentan como asistencia.
 const ATTENDED: AttendanceStatus[] = ["PRESENT", "LATE", "JUSTIFIED"];
 // Con 2 o más Lilihoot jugados, no cuenta el más bajo.
@@ -14,12 +14,19 @@ const WEIGHTS = { attendance: 0.4, live: 0.4, practice: 0.2 };
 // Puntos extra parejos para todas, sin pasar de 100.
 const BONUS = 5;
 
-export const CRITERIA = [
-  "Asistencia: el retardo y la falta justificada cuentan como asistencia. Solo cuentan las clases que ya pasaron.",
-  `Lilihoot en vivo: cuenta el % de aciertos (no los puntos, que dependen de la velocidad). Con ${DROP_LOWEST_FROM} o más jugados, no cuenta el más bajo. Si faltó a una clase, ese Lilihoot no cuenta como 0.`,
-  "Prácticas: cuenta su mejor intento de cada práctica que hizo.",
-  `Calificación: ${WEIGHTS.attendance * 100}% asistencia, ${WEIGHTS.live * 100}% Lilihoot y ${WEIGHTS.practice * 100}% prácticas (si alguna parte no tiene datos, su peso se reparte), +${BONUS} puntos para todas, redondeado hacia arriba y sin pasar de 100.`,
-];
+// Texto de los criterios, según si el reporte incluye prácticas o no.
+export function criteria(includePractice: boolean): string[] {
+  const pct = (value: number) => Math.round(value * 100);
+  const withoutPractice = WEIGHTS.attendance + WEIGHTS.live;
+  return [
+    "Asistencia: el retardo y la falta justificada cuentan como asistencia. Solo cuentan las clases que ya pasaron.",
+    `Lilihoot en vivo: cuenta el % de aciertos (no los puntos, que dependen de la velocidad). Con ${DROP_LOWEST_FROM} o más jugados, no cuenta el más bajo. Si faltó a una clase, ese Lilihoot no cuenta como 0.`,
+    ...(includePractice ? ["Prácticas: cuenta su mejor intento de cada práctica que hizo."] : []),
+    includePractice
+      ? `Calificación: ${pct(WEIGHTS.attendance)}% asistencia, ${pct(WEIGHTS.live)}% Lilihoot y ${pct(WEIGHTS.practice)}% prácticas (si alguna parte no tiene datos, su peso se reparte), +${BONUS} puntos para todas, redondeado hacia arriba y sin pasar de 100.`
+      : `Calificación (sin prácticas): ${pct(WEIGHTS.attendance / withoutPractice)}% asistencia y ${pct(WEIGHTS.live / withoutPractice)}% Lilihoot, +${BONUS} puntos para todas, redondeado hacia arriba y sin pasar de 100.`,
+  ];
+}
 
 export interface PracticeBest {
   quizId: string;
@@ -196,8 +203,8 @@ export interface GroupData {
   practiceQuizzes: { id: string; classId: string }[];
 }
 
-// classIds null = todo el grupo.
-export function buildScopedReport(data: GroupData, classIds: Set<string> | null, todayIso?: string): GroupReport {
+// classIds null = todo el grupo. Sin prácticas, ni cuentan ni aparecen.
+export function buildScopedReport(data: GroupData, classIds: Set<string> | null, includePractice = true, todayIso?: string): GroupReport {
   const inScope = (classId: string) => !classIds || classIds.has(classId);
   const matrix: GroupAttendanceMatrix = {
     ...data.matrix,
@@ -207,22 +214,23 @@ export function buildScopedReport(data: GroupData, classIds: Set<string> | null,
   return buildGroupReport(
     matrix,
     data.sessions.filter((s) => inScope(s.session.classId)),
-    data.practice.filter((p) => inScope(p.classId)),
-    data.practiceQuizzes.filter((q) => inScope(q.classId)).map((q) => q.id),
+    includePractice ? data.practice.filter((p) => inScope(p.classId)) : [],
+    includePractice ? data.practiceQuizzes.filter((q) => inScope(q.classId)).map((q) => q.id) : [],
     todayIso,
   );
 }
 
 // CSV que Excel abre bien: el BOM hace que respete los acentos.
 const BOM = String.fromCharCode(0xfeff);
-export function reportToCsv(report: GroupReport, title: string): string {
-  const withStatus = report.rows.some((r) => r.classStatus !== null);
+// Un solo archivo con todos los grupos (columna "Grupo"); sin prácticas, sin sus columnas.
+export function reportsToCsv(sections: { group: string; report: GroupReport }[], title: string, includePractice: boolean): string {
+  const withStatus = sections.some(({ report }) => report.rows.some((r) => r.classStatus !== null));
   const header = [
-    "Alumna", "Nickname",
+    "Grupo", "Alumna", "Nickname",
     ...(withStatus ? ["Asistencia en la clase"] : []),
     "Clases asistidas", "Clases dadas", "% asistencia",
     "Lilihoot jugados", "Lilihoot del grupo", "Puntos Lilihoot (total)", "% aciertos Lilihoot", "% aciertos Lilihoot (sin el más bajo)",
-    "Prácticas hechas", "Prácticas publicadas", "% prácticas (mejor intento)",
+    ...(includePractice ? ["Prácticas hechas", "Prácticas publicadas", "% prácticas (mejor intento)"] : []),
     "Calificación con la mano", "Cómo va", "Comentario",
   ];
   const cell = (value: string | number | null) => {
@@ -230,17 +238,19 @@ export function reportToCsv(report: GroupReport, title: string): string {
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const lines = [header.map(cell).join(",")];
-  for (const r of report.rows) {
-    lines.push([
-      r.name, r.nickname,
-      ...(withStatus ? [r.classStatus] : []),
-      r.classesAttended, r.classesHeld, r.attendancePct,
-      r.livePlayed, r.liveSessions, r.livePoints, r.liveAvgRaw, r.liveAvgKind,
-      r.practiceDone, r.practiceTotal, r.practiceAvg,
-      r.grade, r.tier ? TIER_LABEL[r.tier] : "", r.note,
-    ].map(cell).join(","));
+  for (const { group, report } of sections) {
+    for (const r of report.rows) {
+      lines.push([
+        group, r.name, r.nickname,
+        ...(withStatus ? [r.classStatus] : []),
+        r.classesAttended, r.classesHeld, r.attendancePct,
+        r.livePlayed, r.liveSessions, r.livePoints, r.liveAvgRaw, r.liveAvgKind,
+        ...(includePractice ? [r.practiceDone, r.practiceTotal, r.practiceAvg] : []),
+        r.grade, r.tier ? TIER_LABEL[r.tier] : "", r.note,
+      ].map(cell).join(","));
+    }
   }
   lines.push("", cell(`Reporte: ${title}`), cell(`Generado: ${new Date().toLocaleString("es-MX")}`), "Criterios:");
-  for (const c of CRITERIA) lines.push(cell(c));
+  for (const c of criteria(includePractice)) lines.push(cell(c));
   return `${BOM}${lines.join("\r\n")}\r\n`;
 }
