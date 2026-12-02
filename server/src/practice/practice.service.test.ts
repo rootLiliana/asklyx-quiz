@@ -98,6 +98,10 @@ test("validates every question type", () => {
   assert.throws(() => validatePracticeInput(withQuestion({ type: "SHORT_ANSWER", text: "?", acceptedAnswers: [" "] })), PracticeInputError);
   assert.throws(() => validatePracticeInput(withQuestion({ type: "CODE_OUTPUT", text: "?", acceptedAnswers: ["2"] })), PracticeInputError);
   assert.throws(() => validatePracticeInput(withQuestion({ type: "CODE_WRITING", text: "?" })), PracticeInputError);
+  // Opción repetida (aunque cambien los espacios): una alumna podría elegir la copia "incorrecta".
+  assert.throws(() => validatePracticeInput(withQuestion({ type: "MULTIPLE_CHOICE", text: "?", options: [{ text: "len(x)", isCorrect: true }, { text: " len(x) " }, { text: "size(x)" }] })), PracticeInputError);
+  // Mayúsculas distintas sí son opciones distintas (True / true en Python).
+  assert.doesNotThrow(() => validatePracticeInput(withQuestion({ type: "MULTIPLE_CHOICE", text: "?", options: [{ text: "True", isCorrect: true }, { text: "true" }] })));
   assert.throws(() => validatePracticeInput(withQuestion({ type: "ESSAY", text: "?" })), PracticeInputError);
   assert.throws(() => validatePracticeInput({ title: "x", questions: [] }), PracticeInputError);
 });
