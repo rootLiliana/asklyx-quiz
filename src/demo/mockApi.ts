@@ -2,7 +2,7 @@
 // respondería el servidor, para poder probar las pantallas sin backend.
 import { API } from "../config/api";
 import {
-  CLASSES, DEMO_HOST, GROUPS, MEMBERSHIPS, MODULES, QUIZZES, USERS,
+  CLASSES, DEMO_HOST, GROUPS, MEMBERSHIPS, MODULES, QUIZZES, STUDENTS, USERS,
   attendanceFor, resultDetail, resultSessions, studentHistory,
 } from "./hostFixtures";
 import {
@@ -190,6 +190,19 @@ function handleHost(path: string, init?: RequestInit): Response | null {
     return detail ? json(detail) : null;
   }
   if ((match = pathname?.match(/^\/host\/results\/students\/([^/]+)$/) ?? null)) return json(studentHistory(match[1] ?? ""));
+  // Prácticas de ejemplo (las 3 primeras clases de cada grupo) para el Reporte.
+  if ((match = pathname?.match(/^\/classes\/([^/]+)\/practice$/) ?? null) && method === "GET") {
+    const session = Number(match[1]?.split("-")[1]);
+    if (!(session >= 1 && session <= 3)) return json([]);
+    return json([{ id: `pr-${match[1]}`, title: `Práctica ${session}`, publishedAt: "2026-10-01T00:00:00.000Z", questionCount: 5, students: 0, attempts: 0, averageBestPercentage: null }]);
+  }
+  if ((match = pathname?.match(/^\/practice\/pr-([^/]+)\/results$/) ?? null)) {
+    const classItem = CLASSES.find((c) => c.id === match![1]);
+    const students = STUDENTS.filter((s) => s.groupId === classItem?.groupId);
+    return json(students
+      .filter((_, i) => (i + (match![1]?.length ?? 0)) % 4 !== 0) // algunas no la hicieron
+      .map((s, i) => ({ studentId: s.id, name: s.name, lastNamePaternal: s.lastNamePaternal, nickname: s.nickname, attempts: 1 + (i % 3), bestPercentage: [60, 80, 100, 40, 90][i % 5], lastAttemptAt: null })));
+  }
   if (pathname?.match(/^\/classes\/[^/]+\/(materials|practice)(\/views)?$/)) {
     return json(pathname.endsWith("/views") ? { students: [], views: [] } : []);
   }
@@ -218,6 +231,7 @@ export function installMockApi() {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (!url.startsWith(API)) return realFetch(input, init);
     await new Promise((resolve) => setTimeout(resolve, 150)); // un poco de "red"
-    return handle(new URL(url).pathname, init);
+    const parsed = new URL(url);
+    return handle(parsed.pathname + parsed.search, init);
   };
 }

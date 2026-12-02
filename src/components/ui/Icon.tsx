@@ -8,6 +8,7 @@ const PATHS = {
   users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a5.5 5.5 0 0 1 3 6",
   logout: "M14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14M10 16l4-4-4-4M14 12H4",
   menu: "M4 7h16M4 12h16M4 17h16",
+  report: "M6 3.5h8.5L19 8v12.5H6zM14 3.5V8h5M9 17v-3M12 17v-5M15 17v-2",
 } as const;
 
 export type IconName = keyof typeof PATHS;

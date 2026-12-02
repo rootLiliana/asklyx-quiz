@@ -3,6 +3,7 @@ import { API } from "../config/api";
 import AttendancePanel from "../components/host/AttendancePanel";
 import ClassesPanel from "../components/host/ClassesPanel";
 import ResultsPanel from "../components/host/ResultsPanel";
+import ReportPanel from "../components/host/ReportPanel";
 import LiveGame from "../components/host/LiveGame";
 import QuizLibrary from "../components/host/QuizLibrary";
 import SessionWizard, { type SessionInfo } from "../components/host/SessionWizard";
@@ -13,7 +14,7 @@ import type { LoginResponse, PublicUser } from "../types/User";
 import { changePassword, PASSWORD_HINT } from "../lib/changePassword";
 import { Button, Card, Field, Icon, Owl, Screen, Wordmark, type IconName } from "../components/ui";
 
-type Tab = "session" | "classes" | "quizzes" | "attendance" | "results" | "users";
+type Tab = "session" | "classes" | "quizzes" | "attendance" | "results" | "report" | "users";
 
 const TAB_META: Record<Tab, { label: string; title: string; description: string; icon: IconName }> = {
   session: { label: "Sesión", title: "Sesión en vivo", description: "Elige la clase y el quiz, y lanza el juego.", icon: "play" },
@@ -21,6 +22,7 @@ const TAB_META: Record<Tab, { label: string; title: string; description: string;
   quizzes: { label: "Quizzes", title: "Quizzes", description: "Tus quizzes guardados. Ábrelos para editarlos o duplicarlos.", icon: "book" },
   attendance: { label: "Asistencia", title: "Asistencia", description: "Quién vino a cada clase del grupo.", icon: "check" },
   results: { label: "Resultados", title: "Resultados", description: "Cómo les fue en cada quiz en vivo.", icon: "chart" },
+  report: { label: "Reporte", title: "Reporte del grupo", description: "Asistencia, Lilihoot y prácticas de cada alumna, para descargar.", icon: "report" },
   users: { label: "Usuarias", title: "Usuarias", description: "Cuentas, grupos y restablecimiento de contraseñas.", icon: "users" },
 };
 
@@ -28,7 +30,7 @@ const TAB_META: Record<Tab, { label: string; title: string; description: string;
 const SECTIONS: { label: string; tabs: Tab[] }[] = [
   { label: "En vivo", tabs: ["session"] },
   { label: "Contenido", tabs: ["classes", "quizzes"] },
-  { label: "Seguimiento", tabs: ["attendance", "results"] },
+  { label: "Seguimiento", tabs: ["attendance", "results", "report"] },
   { label: "Comunidad", tabs: ["users"] },
 ];
 
@@ -350,6 +352,7 @@ export default function Host() {
           {tab === "quizzes" && <QuizLibrary api={api} />}
           {tab === "attendance" && <AttendancePanel api={api} canEdit={isAdmin} />}
           {tab === "results" && <ResultsPanel api={api} />}
+          {tab === "report" && <ReportPanel api={api} />}
           {tab === "users" && <UsersPanel api={api} canEdit={isAdmin} />}
         </main>
       </div>
