@@ -3,6 +3,7 @@ import type { Question } from "../types/Question.js";
 import { toGameManagerQuestions, toStoredQuestions } from "./quiz-content.mapper.js";
 import type { QuizContentRepository } from "./quiz-content.repository.js";
 import type { CreateQuizContent, CreateQuizContentInput, QuizContent, QuizSummary } from "./quiz-content.types.js";
+import { findRepeatedOption } from "./repeated-options.js";
 
 export class QuizContentInputError extends Error {}
 export class QuizContentNotFoundError extends Error {}
@@ -142,6 +143,11 @@ function validateQuestion(question: Question): void {
 
   if (correctOptionCount !== 1) {
     throw new QuizContentInputError("a question must have exactly one correct option");
+  }
+
+  const repeated = findRepeatedOption(question.options);
+  if (repeated !== null) {
+    throw new QuizContentInputError(`option "${repeated}" is repeated in the same question`);
   }
 
   if (typeof question.explanation !== "string") {

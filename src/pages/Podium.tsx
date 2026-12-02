@@ -4,6 +4,8 @@ import Confetti from "react-confetti";
 import { AnimatePresence, motion } from "framer-motion";
 import { API } from "../config/api";
 import type { Player } from "../types/Player";
+import { Button, Owl, Screen } from "../components/ui";
+import { groupByPlace } from "../lib/ranking";
 
 // Línea de tiempo de la revelación (ms desde que llega el leaderboard).
 //   calculating -> las nubes tapan todo
@@ -36,7 +38,7 @@ interface PlaceStyle {
   revealStep: Step;
   medal: string;
   label: string;
-  announcer: string;
+  tieLabel: string;
   burst: string[];
   pedestal: string;
   pedestalHeight: string;
@@ -49,9 +51,9 @@ const PLACES: Record<1 | 2 | 3, PlaceStyle> = {
     revealStep: "first",
     medal: "🥇",
     label: "¡PRIMER LUGAR!",
-    announcer: "🥳",
+    tieLabel: "¡EMPATE EN PRIMER LUGAR!",
     burst: ["🏆", "👑", "🎉", "⭐", "✨", "🥇", "💛", "🎊"],
-    pedestal: "from-yellow-300 via-amber-400 to-amber-600 shadow-[0_0_60px_rgba(251,191,36,0.55)]",
+    pedestal: "from-[#f6e3b4] via-[#d9b56a] to-[#a8823c] shadow-[0_0_60px_rgba(217,181,106,0.4)]",
     pedestalHeight: "h-36 sm:h-44 md:h-56",
     nameClass: "text-yellow-300 text-base sm:text-xl md:text-3xl font-black",
   },
@@ -60,9 +62,9 @@ const PLACES: Record<1 | 2 | 3, PlaceStyle> = {
     revealStep: "second",
     medal: "🥈",
     label: "¡Segundo lugar!",
-    announcer: "😎",
+    tieLabel: "¡Empate en segundo lugar!",
     burst: ["🥈", "✨", "🎉", "💫", "🙌"],
-    pedestal: "from-slate-200 via-slate-300 to-slate-500",
+    pedestal: "from-[#f1eef6] via-[#cfc9dc] to-[#8f88a3]",
     pedestalHeight: "h-24 sm:h-32 md:h-40",
     nameClass: "text-white text-sm sm:text-lg md:text-2xl font-bold",
   },
@@ -71,9 +73,9 @@ const PLACES: Record<1 | 2 | 3, PlaceStyle> = {
     revealStep: "third",
     medal: "🥉",
     label: "¡Tercer lugar!",
-    announcer: "🤩",
+    tieLabel: "¡Empate en tercer lugar!",
     burst: ["🥉", "🎉", "✨", "👏", "🔥"],
-    pedestal: "from-orange-300 via-orange-400 to-orange-700",
+    pedestal: "from-[#f5cdc0] via-[#d9998a] to-[#9c5f57]",
     pedestalHeight: "h-16 sm:h-24 md:h-28",
     nameClass: "text-white text-sm sm:text-lg md:text-2xl font-bold",
   },
@@ -152,7 +154,19 @@ function EmojiBurst({ emojis, count, spread }: { emojis: string[]; count: number
   );
 }
 
-function PodiumColumn({ player, style, step }: { player: Player | undefined; style: PlaceStyle; step: Step }) {
+// Cuántos nombres caben en una columna antes de resumir con "y N más".
+const MAX_NAMES = 6;
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length > 3) return `¡${names.length} campeonxs!`;
+  return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+}
+
+// Un lugar del podio. Con empate, todas las que sacaron ese puntaje comparten el lugar.
+function PodiumColumn({ players, style, step }: { players: Player[]; style: PlaceStyle; step: Step }) {
+  const player = players[0];
+  const tie = players.length > 1;
   const stageVisible = hasReached(step, "opening");
   const revealed = hasReached(step, style.revealStep) && Boolean(player);
   const isFirst = style.place === 1;
@@ -176,17 +190,24 @@ function PodiumColumn({ player, style, step }: { player: Player | undefined; sty
               transition={{ type: "spring", stiffness: 180, damping: 12, delay: 0.35 }}
             >
               <div className="relative mb-1 max-w-[7.5rem] sm:max-w-[10rem] md:max-w-[13rem] rounded-2xl bg-white px-2 py-1 sm:px-3 sm:py-2 text-center text-[10px] sm:text-xs md:text-sm font-bold leading-tight text-purple-900 shadow-lg">
-                {style.label}
-                <span className="block break-all pb-0.5 font-black text-fuchsia-600">¡{player.name}!</span>
+                {tie ? style.tieLabel : style.label}
+                <span className="block break-all pb-0.5 font-display font-semibold text-fuchsia-600">
+                  {tie && players.length > 3 ? joinNames(players.map((p) => p.name)) : `¡${joinNames(players.map((p) => p.name))}!`}
+                </span>
                 <span className="absolute -bottom-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 bg-white" />
               </div>
-              <motion.span
-                className="text-3xl sm:text-4xl md:text-5xl"
-                animate={{ rotate: [0, -12, 12, -8, 0], y: [0, -6, 0] }}
-                transition={{ repeat: Infinity, duration: 1.6, repeatDelay: 0.6 }}
-              >
-                {style.announcer}
-              </motion.span>
+              <span className="flex items-end justify-center">
+                {players.slice(0, 3).map((p, i) => (
+                  <motion.span
+                    key={p.id}
+                    className={`block ${i > 0 ? "-ml-3 sm:-ml-4" : ""}`}
+                    animate={{ rotate: [0, -10, 10, -6, 0], y: [0, -6, 0] }}
+                    transition={{ repeat: Infinity, duration: 1.6, repeatDelay: 0.6, delay: i * 0.2 }}
+                  >
+                    <Owl className={tie ? "size-8 sm:size-10 md:size-12" : "size-10 sm:size-12 md:size-14"} />
+                  </motion.span>
+                ))}
+              </span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -196,8 +217,10 @@ function PodiumColumn({ player, style, step }: { player: Player | undefined; sty
       <div className="relative flex w-full flex-col items-center px-1 pb-2 text-center">
         <AnimatePresence>
           {revealed && player && (
+            // z-40: por encima de la nube que se desvanece y de los emojis (z-30),
+            // para que el nombre y los puntos se lean desde el primer momento.
             <motion.div
-              className="flex w-full flex-col items-center"
+              className="relative z-40 flex w-full flex-col items-center"
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: "spring", stiffness: 160, damping: 12 }}
@@ -212,9 +235,20 @@ function PodiumColumn({ player, style, step }: { player: Player | undefined; sty
                 </motion.span>
               )}
               <span className="text-3xl sm:text-4xl md:text-5xl">{style.medal}</span>
-              <span className={`mt-1 w-full break-words leading-tight ${style.nameClass}`}>{player.name}</span>
-              <span className="mt-1 rounded-full bg-black/30 px-2 py-0.5 font-mono text-xs sm:text-sm font-bold text-white/90">
-                {player.score.toLocaleString("es-MX")} pts
+              {tie ? (
+                <span className="mt-1 grid w-full gap-0.5">
+                  {players.slice(0, MAX_NAMES).map((p) => (
+                    <span key={p.id} className={`w-full break-words font-display leading-tight ${style.nameClass} !text-sm sm:!text-base md:!text-xl`}>{p.name}</span>
+                  ))}
+                  {players.length > MAX_NAMES && (
+                    <span className="text-xs font-bold text-white/70 sm:text-sm">y {players.length - MAX_NAMES} más</span>
+                  )}
+                </span>
+              ) : (
+                <span className={`mt-1 w-full break-words font-display leading-tight ${style.nameClass}`}>{player.name}</span>
+              )}
+              <span className="mt-1 rounded-full bg-black/60 px-2 py-0.5 font-mono text-xs sm:text-sm font-bold text-white shadow-lg backdrop-blur-sm">
+                {player.score.toLocaleString("es-MX")} pts{tie ? " c/u" : ""}
               </span>
             </motion.div>
           )}
@@ -235,7 +269,7 @@ function PodiumColumn({ player, style, step }: { player: Player | undefined; sty
               animate={shaking ? { x: [-4, 4, -4], rotate: [-1.5, 1.5, -1.5] } : { y: [0, -5, 0] }}
               transition={shaking ? { repeat: Infinity, duration: 0.18 } : { repeat: Infinity, duration: 3, ease: "easeInOut" }}
             >
-              <Cloud className="absolute inset-0 h-full w-full drop-shadow-xl" tint={isFirst ? "#fde68a" : "#e9d5ff"} />
+              <Cloud className="absolute inset-0 h-full w-full drop-shadow-xl" tint={isFirst ? "#fde68a" : "#d3cff9"} />
               <span className="absolute inset-0 flex items-center justify-center pt-3 text-2xl sm:text-3xl font-black text-purple-900/70">
                 {style.place}
               </span>
@@ -294,23 +328,32 @@ export default function Podium() {
   }, [leaderboard, replayKey]);
 
   const players = leaderboard ?? [];
-  const [first, second, third] = players;
-  const rest = players.slice(3);
+  // Mismo puntaje = mismo lugar. En el podio solo los 3 primeros puntajes con
+  // puntos (si no, con pocas respuestas todas las de 0 saldrían "terceras").
+  const groups = groupByPlace(players);
+  const podium = groups.filter((group) => group.place <= 3 && group.score > 0);
+  const onPodium = (place: number) => podium.find((group) => group.place === place)?.players ?? [];
+  const rest = groups
+    .filter((group) => !podium.includes(group))
+    .flatMap((group) => group.players.map((player) => ({ player, place: group.place })));
   const curtainOpen = hasReached(step, "opening");
   const finale = step === "first";
 
   if (!isDemo && (!code || loadError)) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-indigo-950 to-purple-950 flex items-center justify-center p-6 text-center text-white">
-        <p className="text-xl">No pudimos cargar los resultados de este juego.</p>
-      </div>
+      <Screen center>
+        <div className="grid justify-items-center gap-4 text-center">
+          <Owl className="size-20" blink={false} />
+          <p className="m-0 font-display text-2xl font-semibold">No pudimos cargar los resultados de este juego.</p>
+        </div>
+      </Screen>
     );
   }
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-indigo-950 via-purple-900 to-fuchsia-900 text-white">
+    <div className="relative min-h-screen overflow-x-hidden bg-gradient-to-b from-night-deep via-night to-fuchsia-950 text-white">
       {finale && (
-        <Confetti width={width} height={height} recycle={false} numberOfPieces={width < 640 ? 250 : 500} />
+        <Confetti width={width} height={height} recycle={false} numberOfPieces={width < 640 ? 250 : 500} colors={["#F0A9C8", "#F7C6DB", "#B9B4F5", "#9FE3D6", "#E8CE8E", "#FFFFFF"]} />
       )}
 
       {/* Estrellas de fondo */}
@@ -332,15 +375,15 @@ export default function Podium() {
           <AnimatePresence mode="wait">
             {finale ? (
               <motion.div key="finale" initial={{ scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 140 }}>
-                <p className="text-5xl sm:text-6xl">🏆</p>
-                <h1 className="bg-gradient-to-r from-yellow-200 via-amber-300 to-yellow-400 bg-clip-text text-3xl font-black tracking-wide text-transparent sm:text-5xl md:text-6xl">
-                  ¡Campeones Lilihoot!
+                <p className="m-0 text-5xl sm:text-6xl">🏆</p>
+                <h1 className="m-0 pearl-text font-display text-4xl font-semibold tracking-wide text-transparent sm:text-6xl md:text-7xl">
+                  ¡Campeonxs Lilihoot!
                 </h1>
               </motion.div>
             ) : step === "drumroll" ? (
               <motion.h1
                 key="drumroll"
-                className="text-2xl font-black uppercase tracking-widest sm:text-4xl"
+                className="m-0 font-display text-2xl font-semibold uppercase tracking-widest sm:text-4xl"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1, scale: [1, 1.08, 1] }}
                 transition={{ scale: { repeat: Infinity, duration: 0.45 } }}
@@ -348,7 +391,7 @@ export default function Podium() {
                 🥁 ¡Redoble de tambores! 🥁
               </motion.h1>
             ) : curtainOpen ? (
-              <motion.h1 key="results" className="text-2xl font-bold text-white/60 sm:text-4xl" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+              <motion.h1 key="results" className="m-0 font-display text-2xl font-semibold text-white/60 sm:text-4xl" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                 Resultados finales
               </motion.h1>
             ) : null}
@@ -357,22 +400,22 @@ export default function Podium() {
 
         {/* Podio: 2º - 1º - 3º */}
         <div className="mt-2 flex w-full items-end justify-center gap-2 sm:gap-4 md:gap-6">
-          <PodiumColumn player={second} style={PLACES[2]} step={step} />
-          <PodiumColumn player={first} style={PLACES[1]} step={step} />
-          <PodiumColumn player={third} style={PLACES[3]} step={step} />
+          <PodiumColumn players={onPodium(2)} style={PLACES[2]} step={step} />
+          <PodiumColumn players={onPodium(1)} style={PLACES[1]} step={step} />
+          <PodiumColumn players={onPodium(3)} style={PLACES[3]} step={step} />
         </div>
         <div className="h-3 w-full max-w-3xl rounded-full bg-white/10" />
 
-        {players.length === 0 && curtainOpen && (
-          <p className="mt-8 text-white/70">Nadie respondió en este juego.</p>
+        {podium.length === 0 && curtainOpen && (
+          <p className="mt-8 text-white/70">{players.length === 0 ? "Nadie respondió en este juego." : "Nadie sumó puntos en este juego."}</p>
         )}
 
         {/* Resto del ranking */}
         {finale && rest.length > 0 && (
           <section className="mt-10 w-full max-w-2xl">
-            <h2 className="mb-3 px-2 text-sm font-bold uppercase tracking-wider text-white/60">Resto de jugadores</h2>
+            <h2 className="mb-3 px-2 text-sm font-bold uppercase tracking-wider text-white/60">Resto de jugadoras</h2>
             <div className="space-y-2">
-              {rest.map((player, index) => (
+              {rest.map(({ player, place }, index) => (
                 <motion.div
                   key={player.id}
                   className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/10 p-3 backdrop-blur sm:p-4"
@@ -381,10 +424,10 @@ export default function Podium() {
                   transition={{ delay: 1.2 + index * 0.12, type: "spring", stiffness: 90 }}
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="w-7 shrink-0 text-center font-mono font-bold text-white/50">#{index + 4}</span>
+                    <span className="w-7 shrink-0 text-center font-mono font-bold text-white/50">#{place}</span>
                     <span className="truncate font-semibold">{player.name}</span>
                   </span>
-                  <span className="shrink-0 rounded-lg border border-fuchsia-400/30 bg-fuchsia-500/20 px-3 py-1 font-mono font-black text-fuchsia-200">
+                  <span className="shrink-0 rounded-lg border border-yellow-400/30 bg-yellow-400/10 px-3 py-1 font-display font-semibold tabular-nums text-yellow-200">
                     {player.score.toLocaleString("es-MX")}
                   </span>
                 </motion.div>
@@ -395,18 +438,15 @@ export default function Podium() {
 
         {/* Jugadores (no la host, que abre el podio con ?code=): ver su % del quiz. */}
         {!isDemo && finale && !searchParams.get("code") && localStorage.getItem("studentToken") && (
-          <a href="/mis-resultados" className="mt-10 rounded-xl bg-white/15 px-5 py-3 font-semibold hover:bg-white/25">
-            📊 Ver mis resultados
+          <a href="/mis-resultados" className="mt-10 rounded-xl bg-pearl px-6 py-3 font-bold shadow-glow text-fuchsia-950 hover:bg-fuchsia-300">
+            Ver mis resultados
           </a>
         )}
 
         {isDemo && finale && (
-          <button
-            onClick={() => { setStep("calculating"); setReplayKey((current) => current + 1); }}
-            className="mt-10 rounded-xl bg-white/15 px-5 py-3 font-semibold hover:bg-white/25"
-          >
-            ↻ Ver de nuevo (demo)
-          </button>
+          <Button variant="secondary" className="mt-10" onClick={() => { setStep("calculating"); setReplayKey((current) => current + 1); }}>
+            ↻ Ver de nuevo
+          </Button>
         )}
       </main>
 
@@ -425,7 +465,7 @@ export default function Podium() {
             {Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="absolute inset-x-0" style={{ top: `${i * 17 - 5}%` }}>
                 <Cloud
-                  tint="#f5d0fe"
+                  tint="#f7c6db"
                   className={`absolute w-[70%] min-w-[220px] drop-shadow-2xl ${side === "left" ? "-right-[20%]" : "-left-[20%]"}`}
                 />
               </div>
@@ -439,11 +479,11 @@ export default function Podium() {
           animate={curtainOpen ? { opacity: 0, scale: 1.2 } : { opacity: 1, scale: 1 }}
           transition={{ duration: 0.4 }}
         >
-          <motion.p className="text-6xl" animate={{ rotate: [0, 12, -12, 0] }} transition={{ repeat: Infinity, duration: 1.2 }}>
-            ☁️
-          </motion.p>
+          <motion.span className="block" animate={{ y: [0, -10, 0], rotate: [0, 6, -6, 0] }} transition={{ repeat: Infinity, duration: 1.4 }}>
+            <Owl className="size-24" />
+          </motion.span>
           <motion.p
-            className="mt-4 text-2xl font-black tracking-widest sm:text-3xl"
+            className="m-0 mt-4 font-display text-2xl font-semibold tracking-widest sm:text-3xl"
             animate={{ opacity: [0.4, 1, 0.4] }}
             transition={{ repeat: Infinity, duration: 1.4 }}
           >

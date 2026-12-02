@@ -5,6 +5,7 @@ import {
   createGame,
   getCurrentQuestion,
   getLeaderboard,
+  getPlayerResult,
   joinGame,
   nextQuestion,
   startGame,
@@ -47,7 +48,7 @@ test("the current question sent to students has no correct answer, explanation o
   const current = getCurrentQuestion(code, 0);
 
   assert.ok(current && "text" in current);
-  assert.deepEqual(Object.keys(current).sort(), ["durationSeconds", "id", "options", "remainingSeconds", "text"]);
+  assert.deepEqual(Object.keys(current).sort(), ["durationSeconds", "id", "options", "remainingSeconds", "revealed", "text"]);
   assert.equal(current.remainingSeconds, 22);
 });
 
@@ -171,4 +172,65 @@ test("with more seconds per question, a fast correct answer can score more", () 
   const result = submitAnswer(game.code, "ana", "q1", 1, 10_000);
 
   assert.equal(result.status === "OK" && result.score, 5000); // 50 s restantes x 100
+});
+
+test("answering does not reveal the correct answer while others can still answer", () => {
+  const code = newGame();
+  joinGame(code, "ana");
+  joinGame(code, "luis");
+  startGame(code, 0);
+
+  const answered = submitAnswer(code, "ana", "q1", 1, 1_000);
+  assert.equal(JSON.stringify(answered).includes("correctAnswer"), false);
+  assert.equal(JSON.stringify(answered).includes("explanation"), false);
+
+  const current = getCurrentQuestion(code, 2_000);
+  assert.ok(current && "revealed" in current);
+  assert.equal(current.revealed, false);
+  assert.equal(JSON.stringify(current).includes("correctAnswer"), false);
+  // Ni su puntaje: delataría si acertó.
+  assert.deepEqual(getPlayerResult(code, "ana", 2_000), { revealed: false });
+});
+
+test("the answer is revealed when the time (plus grace) is up", () => {
+  const code = newGame();
+  joinGame(code, "ana");
+  startGame(code, 0);
+
+  const atZero = getCurrentQuestion(code, 22_000);
+  assert.ok(atZero && "revealed" in atZero && !atZero.revealed); // aún en la tolerancia
+
+  const current = getCurrentQuestion(code, 23_500);
+  assert.ok(current && "revealed" in current && current.revealed);
+  assert.equal(current.correctAnswer, 1);
+  assert.equal(current.explanation, "Explicación q1");
+  assert.deepEqual(getPlayerResult(code, "ana", 23_500), { revealed: true, score: 0, answer: null });
+});
+
+test("the answer is revealed as soon as every player answered, with each player's result", () => {
+  const code = newGame();
+  joinGame(code, "ana");
+  joinGame(code, "luis");
+  startGame(code, 0);
+
+  submitAnswer(code, "ana", "q1", 1, 2_000);
+  submitAnswer(code, "luis", "q1", 0, 3_000);
+
+  const current = getCurrentQuestion(code, 3_000);
+  assert.ok(current && "revealed" in current && current.revealed);
+  assert.deepEqual(getPlayerResult(code, "ana", 3_000), { revealed: true, score: 2000, answer: { optionIndex: 1, correct: true, points: 2000 } });
+  assert.deepEqual(getPlayerResult(code, "luis", 3_000), { revealed: true, score: 0, answer: { optionIndex: 0, correct: false, points: 0 } });
+});
+
+test("the next question starts hidden again", () => {
+  const code = newGame();
+  joinGame(code, "ana");
+  startGame(code, 0);
+  submitAnswer(code, "ana", "q1", 1, 1_000);
+  nextQuestion(code, 5_000);
+
+  const current = getCurrentQuestion(code, 6_000);
+  assert.ok(current && "revealed" in current);
+  assert.equal(current.revealed, false);
+  assert.equal(getPlayerResult(code, "nadie", 6_000), null);
 });

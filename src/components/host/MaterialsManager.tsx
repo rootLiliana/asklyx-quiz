@@ -210,10 +210,10 @@ function MaterialEditor({ api, classId, material, draft, onSaved, onCancel }: {
                       onChange={(e) => updateBlock(block.key, { language: e.target.value as CodeLanguage })}
                       className={`${fieldClass} mb-2 sm:max-w-xs`}
                     >
-                      <option value="python" className="text-black">Python</option>
-                      <option value="sql" className="text-black">SQL</option>
-                      <option value="bash" className="text-black">Terminal</option>
-                      <option value="text" className="text-black">Texto</option>
+                      <option value="python">Python</option>
+                      <option value="sql">SQL</option>
+                      <option value="bash">Terminal</option>
+                      <option value="text">Texto</option>
                     </select>
                     <textarea
                       value={block.code}
@@ -413,7 +413,7 @@ export default function MaterialsManager({ api, classItem, sharedWith, onBack }:
             className="block rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-3 font-bold"
             onLoaded={(file) => setEditing({ title: file.title, blocks: [{ type: "html", html: file.html, fileName: file.fileName }] })}
           />
-          <button onClick={() => setEditing("new")} className="rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 px-4 py-3 font-bold">+ Nuevo material</button>
+          <button onClick={() => setEditing("new")} className="rounded-xl bg-pearl text-fuchsia-950 hover:bg-fuchsia-300 px-4 py-3 font-bold">+ Nuevo material</button>
         </div>
       </div>
 

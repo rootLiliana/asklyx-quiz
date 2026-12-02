@@ -15,6 +15,7 @@ import {
   type PublicPracticeQuiz,
   type StudentPracticeSummary,
 } from "./practice.types.js";
+import { findRepeatedOption } from "../quizzes/repeated-options.js";
 
 export class PracticeInputError extends Error {}
 export class PracticeNotFoundError extends Error {}
@@ -75,6 +76,8 @@ function validateQuestion(raw: unknown, index: number): PracticeQuestionInput {
     });
     if (options.length < 2 || options.length > 6) throw new PracticeInputError(`${where}: use between 2 and 6 options`);
     if (options.filter((option) => option.isCorrect).length !== 1) throw new PracticeInputError(`${where}: mark exactly one correct option`);
+    const repeated = findRepeatedOption(options.map((option) => option.text));
+    if (repeated !== null) throw new PracticeInputError(`${where}: option "${repeated}" is repeated`);
   }
 
   if (type === "SHORT_ANSWER" || type === "CODE_OUTPUT") {

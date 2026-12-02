@@ -17,6 +17,7 @@ import {
 import { outputMatches, shortAnswerMatches } from "../../lib/practiceGrading";
 import PracticePlayer from "../practice/PracticePlayer";
 import { PublishPicker, StatusBadge } from "./Publishing";
+import { repeatedOptionIndexes, repeatedOptionsProblem } from "../../lib/repeatedOptions";
 
 const codeFieldClass = `${fieldClass} font-mono text-sm`;
 
@@ -69,6 +70,8 @@ function validate(title: string, questions: EditableQuestion[]): string {
     if (question.type === "MULTIPLE_CHOICE") {
       if (question.options.some((option) => !option.text.trim())) return `${where}: completa las opciones o quita las vacías.`;
       if (question.options.filter((option) => option.isCorrect).length !== 1) return `${where}: marca la respuesta correcta.`;
+      const repeated = repeatedOptionsProblem(question.options.map((option) => option.text), where);
+      if (repeated) return repeated;
     }
     if ((question.type === "SHORT_ANSWER" || question.type === "CODE_OUTPUT") && !question.acceptedAnswers.some((value) => value.trim())) {
       return `${where}: escribe al menos una respuesta aceptada.`;
@@ -102,6 +105,8 @@ function QuestionEditor({ question, index, total, onChange, onMove, onRemove }: 
   onRemove: () => void;
 }) {
   const isOutput = question.type === "CODE_OUTPUT";
+  // Opciones con el mismo texto (se marcan en rojo y no deja guardar).
+  const repeated = repeatedOptionIndexes(question.options.map((option) => option.text));
 
   return (
     <div className="rounded-2xl bg-black/20 p-4">
@@ -116,7 +121,7 @@ function QuestionEditor({ question, index, total, onChange, onMove, onRemove }: 
 
       <select value={question.type} onChange={(e) => onChange({ type: e.target.value as PracticeQuestionType })} className={`${fieldClass} mb-3`}>
         {(Object.keys(PRACTICE_TYPE_LABEL) as PracticeQuestionType[]).map((type) => (
-          <option key={type} value={type} className="text-black">{PRACTICE_TYPE_LABEL[type]}</option>
+          <option key={type} value={type}>{PRACTICE_TYPE_LABEL[type]}</option>
         ))}
       </select>
 
@@ -147,7 +152,8 @@ function QuestionEditor({ question, index, total, onChange, onMove, onRemove }: 
                   value={option.text}
                   onChange={(e) => onChange({ options: question.options.map((item) => (item.key === option.key ? { ...item, text: e.target.value } : item)) })}
                   placeholder={`Opción ${optionIndex + 1}`}
-                  className="w-full min-w-0 rounded-lg bg-transparent border border-white/20 p-2 text-white placeholder:text-slate-400"
+                  aria-invalid={repeated.has(optionIndex) || undefined}
+                  className={`w-full min-w-0 rounded-lg bg-transparent border p-2 text-white placeholder:text-slate-400 ${repeated.has(optionIndex) ? "border-red-400 bg-red-500/10" : "border-white/20"}`}
                 />
                 <button
                   type="button"
@@ -160,6 +166,11 @@ function QuestionEditor({ question, index, total, onChange, onMove, onRemove }: 
               </label>
             ))}
           </div>
+          {repeated.size > 0 && (
+            <p role="alert" className="mt-2 text-sm font-semibold text-red-300">
+              ⚠️ {repeatedOptionsProblem(question.options.map((option) => option.text), "Ojo").replace(/^Ojo: l/, "L")}
+            </p>
+          )}
           {question.options.length < 6 && (
             <button type="button" onClick={() => onChange({ options: [...question.options, newOption()] })} className="mt-2 text-sm text-fuchsia-300 hover:text-fuchsia-200">
               + Agregar opción
@@ -597,7 +608,7 @@ export default function PracticeManager({ api, classId, onViewChange }: {
           <h2 className="text-2xl font-bold">✏️ Quizzes de práctica</h2>
           <p className="text-sm text-slate-400">Ejercicios para que practiquen solos antes o después de la clase.</p>
         </div>
-        <button onClick={() => setView({ kind: "edit", quizId: null })} className="rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 px-4 py-3 font-bold">+ Nueva práctica</button>
+        <button onClick={() => setView({ kind: "edit", quizId: null })} className="rounded-xl bg-pearl text-fuchsia-950 hover:bg-fuchsia-300 px-4 py-3 font-bold">+ Nueva práctica</button>
       </div>
 
       {error && <p className="text-red-300 mb-3">{error}</p>}
