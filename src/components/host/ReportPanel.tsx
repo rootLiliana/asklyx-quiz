@@ -3,12 +3,13 @@ import { useClassCatalog } from "../../hooks/useClassCatalog";
 import { fieldClass, labelClass, panelClass } from "../../lib/hostStyles";
 import { percentageTextClass } from "../../lib/percentage";
 import { getTodayGroupName } from "../../lib/studentGroup";
+import { formatClassDate } from "../../lib/classDates";
 import {
-  CRITERIA, TIER_LABEL, buildGroupReport, reportToCsv,
-  type GroupReport, type PracticeBest, type Tier,
+  CRITERIA, TIER_LABEL, buildScopedReport, reportToCsv,
+  type GroupData, type Tier,
 } from "../../lib/studentReport";
 import { Button } from "../ui";
-import type { GroupAttendanceMatrix, HostFetch } from "../../types/Host";
+import type { GroupAttendanceMatrix, HostFetch, ModuleSummary } from "../../types/Host";
 import type { PracticeQuizSummary, PracticeStudentStat } from "../../types/Practice";
 import type { SessionResultDetail, SessionResultSummary } from "../../types/Results";
 
@@ -19,7 +20,7 @@ async function getJson<T>(api: HostFetch, path: string): Promise<T> {
 }
 
 // Junta todo lo del grupo con los endpoints de host (ya protegidos en el servidor).
-async function loadGroupReport(api: HostFetch, groupId: string): Promise<GroupReport> {
+async function loadGroupData(api: HostFetch, groupId: string): Promise<GroupData> {
   const [matrix, sessions] = await Promise.all([
     getJson<GroupAttendanceMatrix>(api, `/groups/${groupId}/attendance`),
     getJson<SessionResultSummary[]>(api, `/host/results/sessions?groupId=${groupId}`),
@@ -30,18 +31,30 @@ async function loadGroupReport(api: HostFetch, groupId: string): Promise<GroupRe
   );
 
   const practiceLists = await Promise.all(
-    matrix.classes.map((c) => getJson<PracticeQuizSummary[]>(api, `/classes/${c.id}/practice`).catch(() => [])),
+    matrix.classes.map((c) =>
+      getJson<PracticeQuizSummary[]>(api, `/classes/${c.id}/practice`)
+        .then((quizzes) => quizzes.filter((quiz) => quiz.publishedAt).map((quiz) => ({ id: quiz.id, classId: c.id })))
+        .catch(() => []),
+    ),
   );
-  const published = practiceLists.flat().filter((quiz) => quiz.publishedAt);
+  const practiceQuizzes = practiceLists.flat();
   const stats = await Promise.all(
-    published.map((quiz) =>
+    practiceQuizzes.map((quiz) =>
       getJson<PracticeStudentStat[]>(api, `/practice/${quiz.id}/results`)
-        .then((rows) => rows.map((row): PracticeBest => ({ quizId: quiz.id, studentId: row.studentId, bestPercentage: row.bestPercentage })))
+        .then((rows) => rows.map((row) => ({ quizId: quiz.id, classId: quiz.classId, studentId: row.studentId, bestPercentage: row.bestPercentage })))
         .catch(() => []),
     ),
   );
 
-  return buildGroupReport(matrix, details, stats.flat(), published.map((quiz) => quiz.id));
+  return { matrix, sessions: details, practice: stats.flat(), practiceQuizzes };
+}
+
+// Alcance del reporte: todo el grupo, un módulo o una clase.
+type Scope = { kind: "group" } | { kind: "module"; id: string } | { kind: "class"; id: string };
+const scopeKey = (scope: Scope) => (scope.kind === "group" ? "group" : `${scope.kind}:${scope.id}`);
+function parseScope(key: string): Scope {
+  const [kind, id = ""] = key.split(":");
+  return kind === "module" || kind === "class" ? { kind, id } : { kind: "group" };
 }
 
 const TIER_CLASS: Record<Tier, string> = {
@@ -75,7 +88,9 @@ function slug(text: string) {
 export default function ReportPanel({ api }: { api: HostFetch }) {
   const catalog = useClassCatalog();
   const [groupChoice, setGroupChoice] = useState<string | null>(null);
-  const [state, setState] = useState<{ groupId: string; report: GroupReport | null; error: boolean } | null>(null);
+  const [state, setState] = useState<{ groupId: string; data: GroupData | null; error: boolean } | null>(null);
+  const [scope, setScope] = useState<Scope>({ kind: "group" });
+  const [modules, setModules] = useState<ModuleSummary[]>([]);
   const [sortBy, setSortBy] = useState<"name" | "grade">("name");
 
   const todayGroupName = getTodayGroupName();
@@ -83,20 +98,55 @@ export default function ReportPanel({ api }: { api: HostFetch }) {
   const groupName = catalog.groups.find((group) => group.id === groupId)?.name ?? "";
 
   useEffect(() => {
+    let cancelled = false;
+    getJson<ModuleSummary[]>(api, "/modules")
+      .then((list) => { if (!cancelled) setModules([...list].sort((a, b) => a.orderNumber - b.orderNumber)); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [api]);
+
+  useEffect(() => {
     if (!groupId) return;
     let cancelled = false;
-    loadGroupReport(api, groupId)
-      .then((report) => { if (!cancelled) setState({ groupId, report, error: false }); })
+    loadGroupData(api, groupId)
+      .then((data) => { if (!cancelled) setState({ groupId, data, error: false }); })
       .catch((error: unknown) => {
         console.error("Error armando el reporte", error);
-        if (!cancelled) setState({ groupId, report: null, error: true });
+        if (!cancelled) setState({ groupId, data: null, error: true });
       });
     return () => { cancelled = true; };
   }, [api, groupId]);
 
   const current = state?.groupId === groupId ? state : null;
-  const report = current?.report ?? null;
   const loading = Boolean(groupId) && !current;
+
+  // Clases del grupo (con su módulo, que viene en el catálogo) y módulos que tienen clases.
+  const groupClasses = useMemo(
+    () => (current?.data?.matrix.classes ?? []).map((c) => ({ ...c, moduleId: catalog.classes.find((item) => item.id === c.id)?.moduleId ?? "" })),
+    [current, catalog.classes],
+  );
+  const groupModules = modules.filter((m) => groupClasses.some((c) => c.moduleId === m.id));
+
+  const scopeClassIds = useMemo(() => {
+    if (scope.kind === "group") return null;
+    if (scope.kind === "class") return new Set([scope.id]);
+    return new Set(groupClasses.filter((c) => c.moduleId === scope.id).map((c) => c.id));
+  }, [scope, groupClasses]);
+
+  const report = useMemo(
+    () => (current?.data ? buildScopedReport(current.data, scopeClassIds) : null),
+    [current, scopeClassIds],
+  );
+
+  const scopeName = scope.kind === "module"
+    ? groupModules.find((m) => m.id === scope.id)?.name ?? "Módulo"
+    : scope.kind === "class"
+      ? (() => {
+          const c = groupClasses.find((item) => item.id === scope.id);
+          return c ? `${c.name} (${formatClassDate(c.classDate)})` : "Clase";
+        })()
+      : "Todo el grupo";
+  const title = `${groupName} · ${scopeName}`;
 
   const rows = useMemo(() => {
     const list = [...(report?.rows ?? [])];
@@ -122,7 +172,7 @@ export default function ReportPanel({ api }: { api: HostFetch }) {
   const onDownload = () => {
     if (!report) return;
     const date = new Date().toISOString().slice(0, 10);
-    download(`reporte-${slug(groupName) || "grupo"}-${date}.csv`, reportToCsv(report, groupName));
+    download(`reporte-${slug(groupName) || "grupo"}-${slug(scopeName)}-${date}.csv`, reportToCsv(report, title));
   };
 
   return (
@@ -131,10 +181,35 @@ export default function ReportPanel({ api }: { api: HostFetch }) {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="w-full md:max-w-sm">
             <label className={labelClass}>Grupo</label>
-            <select value={groupId} onChange={(e) => setGroupChoice(e.target.value)} className={fieldClass}>
+            <select value={groupId} onChange={(e) => { setGroupChoice(e.target.value); setScope({ kind: "group" }); }} className={fieldClass}>
               {catalog.groups.map((group) => (
                 <option key={group.id} value={group.id}>{group.name}</option>
               ))}
+            </select>
+          </div>
+          <div className="w-full md:max-w-sm">
+            <label className={labelClass}>Qué incluir</label>
+            <select value={scopeKey(scope)} onChange={(e) => setScope(parseScope(e.target.value))} className={fieldClass} disabled={!current?.data}>
+              <option value="group">Todo el grupo</option>
+              {groupModules.length > 0 && (
+                <optgroup label="Por módulo">
+                  {groupModules.map((m) => <option key={m.id} value={`module:${m.id}`}>{m.name}</option>)}
+                </optgroup>
+              )}
+              {groupModules.map((m) => (
+                <optgroup key={m.id} label={`Por clase · ${m.name}`}>
+                  {groupClasses.filter((c) => c.moduleId === m.id).map((c) => (
+                    <option key={c.id} value={`class:${c.id}`}>{formatClassDate(c.classDate)} — {c.name}</option>
+                  ))}
+                </optgroup>
+              ))}
+              {groupClasses.some((c) => !groupModules.some((m) => m.id === c.moduleId)) && (
+                <optgroup label="Por clase">
+                  {groupClasses.filter((c) => !groupModules.some((m) => m.id === c.moduleId)).map((c) => (
+                    <option key={c.id} value={`class:${c.id}`}>{formatClassDate(c.classDate)} — {c.name}</option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </div>
           <Button variant="gold" onClick={onDownload} disabled={!report || report.rows.length === 0}>
@@ -160,7 +235,7 @@ export default function ReportPanel({ api }: { api: HostFetch }) {
         <>
           <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              { label: "Alumnas", value: String(report.rows.length), hint: `${report.classesHeld} clases · ${report.liveSessions} Lilihoot` },
+              { label: "Alumnas", value: String(report.rows.length), hint: `${scopeName} · ${report.classesHeld} ${report.classesHeld === 1 ? "clase" : "clases"} · ${report.liveSessions} Lilihoot` },
               { label: "Asistencia promedio", value: summary.attendance === null ? "—" : `${summary.attendance}%` },
               { label: "Aciertos Lilihoot", value: summary.live === null ? "—" : `${summary.live}%`, hint: "sin el más bajo" },
               { label: "Calificación promedio", value: summary.grade === null ? "—" : String(summary.grade), hint: "con la mano" },
@@ -218,8 +293,14 @@ export default function ReportPanel({ api }: { api: HostFetch }) {
                         {row.nickname && <span className="block text-xs text-slate-400">@{row.nickname}</span>}
                       </td>
                       <td className="py-3 pr-3 text-center">
-                        <Pct value={row.attendancePct} />
-                        <span className="block text-xs text-slate-400">{row.classesAttended} de {row.classesHeld}</span>
+                        {row.classStatus !== null ? (
+                          <span className="font-bold">{row.classStatus}</span>
+                        ) : (
+                          <>
+                            <Pct value={row.attendancePct} />
+                            <span className="block text-xs text-slate-400">{row.classesAttended} de {row.classesHeld}</span>
+                          </>
+                        )}
                       </td>
                       <td className="py-3 pr-3 text-center">
                         <Pct value={row.liveAvgKind} />
