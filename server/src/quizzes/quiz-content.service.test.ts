@@ -168,6 +168,18 @@ test("retrieves a quiz and reconstructs Game Manager Question[]", async () => {
   assert.deepEqual(reconstructed?.map((question) => question.optionIds?.length), [3, 2]);
 });
 
+test("rejects a question with the same option twice (create and update share this validation)", async () => {
+  const repository = new FakeQuizContentRepository();
+  const service = buildService(repository);
+  const repeated: Question[] = [{ ...questions[0]!, options: ["LEFT JOIN", "INNER JOIN", "LEFT  JOIN "], correctAnswer: 0 }];
+
+  await assert.rejects(
+    service.create({ classId: existingClass.id, title: "SQL", createdBy: "2", questions: repeated }),
+    QuizContentInputError,
+  );
+  assert.equal(repository.created, undefined);
+});
+
 test("create saves the quiz associated with the selected classId", async () => {
   const repository = new FakeQuizContentRepository();
   const service = buildService(repository);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { fieldClass, labelClass } from "../../lib/hostStyles";
 import type { EditableQuiz, HostFetch } from "../../types/Host";
 import type { Question } from "../../types/Question";
+import { repeatedOptionIndexes, repeatedOptionsProblem } from "../../lib/repeatedOptions";
 
 const MIN_OPTIONS = 2;
 const MAX_OPTIONS = 6;
@@ -20,6 +21,8 @@ function validateQuiz(title: string, questions: Question[]): string {
     if (!question.text.trim()) return `${label}: escribe la pregunta.`;
     if (!question.explanation.trim()) return `${label}: escribe la explicación.`;
     if (question.options.some((option) => !option.trim())) return `${label}: completa todas las opciones o quita las vacías.`;
+    const repeated = repeatedOptionsProblem(question.options, label);
+    if (repeated) return repeated;
   }
 
   return "";
@@ -228,7 +231,8 @@ export default function QuizEditor({ api, quizId, classId, classLabel, onSaved, 
                     value={option}
                     onChange={(e) => updateOption(questionIndex, optionIndex, e.target.value)}
                     placeholder={`Opción ${optionIndex + 1}`}
-                    className="w-full min-w-0 rounded-lg bg-transparent border border-white/20 p-2 text-white placeholder:text-slate-400"
+                    aria-invalid={repeatedOptionIndexes(question.options).has(optionIndex) || undefined}
+                    className={`w-full min-w-0 rounded-lg bg-transparent border p-2 text-white placeholder:text-slate-400 ${repeatedOptionIndexes(question.options).has(optionIndex) ? "border-red-400 bg-red-500/10" : "border-white/20"}`}
                   />
                   <button
                     onClick={(e) => { e.preventDefault(); removeOption(questionIndex, optionIndex); }}
@@ -241,6 +245,11 @@ export default function QuizEditor({ api, quizId, classId, classLabel, onSaved, 
                 </label>
               ))}
             </div>
+            {repeatedOptionIndexes(question.options).size > 0 && (
+              <p role="alert" className="mt-2 text-sm font-semibold text-red-300">
+                ⚠️ {repeatedOptionsProblem(question.options, "Ojo").replace(/^Ojo: l/, "L")}
+              </p>
+            )}
             {question.options.length < MAX_OPTIONS && (
               <button onClick={() => addOption(questionIndex)} className="mt-3 text-sm text-fuchsia-300 hover:text-fuchsia-200">
                 + Agregar opción
