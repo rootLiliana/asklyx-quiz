@@ -159,7 +159,7 @@ const MAX_NAMES = 6;
 
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  if (names.length > 3) return `¡${names.length} campeonas!`;
+  if (names.length > 3) return `¡${names.length} campeonxs!`;
   return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
 }
 
@@ -377,7 +377,7 @@ export default function Podium() {
               <motion.div key="finale" initial={{ scale: 0, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 140 }}>
                 <p className="m-0 text-5xl sm:text-6xl">🏆</p>
                 <h1 className="m-0 pearl-text font-display text-4xl font-semibold tracking-wide text-transparent sm:text-6xl md:text-7xl">
-                  ¡Campeonas Lilihoot!
+                  ¡Campeonxs Lilihoot!
                 </h1>
               </motion.div>
             ) : step === "drumroll" ? (

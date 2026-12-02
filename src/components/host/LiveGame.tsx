@@ -286,7 +286,7 @@ export default function LiveGame({ api, initialGame, info, onExit }: LiveGamePro
                 <Owl className="size-16 shrink-0" />
                 <div>
                   <h2 className="m-0 font-display text-3xl font-semibold">¡Quiz terminado!</h2>
-                  <p className="m-0 text-slate-200">La asistencia ya se registró. Muestra a las campeonas en pantalla grande.</p>
+                  <p className="m-0 text-slate-200">La asistencia ya se registró. Muestra a las campeonxs en pantalla grande.</p>
                 </div>
               </div>
               <Button variant="gold" size="lg" onClick={() => window.open(`/podium?code=${encodeURIComponent(gameCode)}`, "_blank", "noopener")}>
