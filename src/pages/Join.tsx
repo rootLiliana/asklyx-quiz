@@ -7,6 +7,7 @@ import { getTodayGroupName } from "../lib/studentGroup";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "../lib/authStyles";
 import { clearStudentSession } from "../lib/studentSession";
 import { changePassword, PASSWORD_HINT } from "../lib/changePassword";
+import { Owl } from "../components/ui";
 
 type Step = "landing" | "login" | "forgot" | "register" | "changePassword" | "code";
 
@@ -498,7 +499,8 @@ export default function Join() {
             text-transparent
           "
         >
-          🎮 Lilihoot
+          <Owl className="mx-auto mb-3 size-20 animate-float" />
+          Lilihoot
         </h1>
 
         <AnimatePresence mode="wait">

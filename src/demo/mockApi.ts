@@ -146,11 +146,17 @@ function handle(path: string, init?: RequestInit): Response {
     const live = simLeaderboard();
     if (live) return json(live);
     return json([
-      { id: "1", name: "Sofi", score: state.score || 2600 },
-      { id: "2", name: "Vale", score: 2300 },
-      { id: "3", name: "Lucy", score: 1900 },
-      { id: "4", name: "Ana", score: 1500 },
-      { id: "5", name: "Mar", score: 900 },
+      // Con empates, para ver cómo comparten lugar.
+      { id: "1", name: "Sofi", score: state.score || 3400 },
+      { id: "2", name: "Vale", score: 3400 },
+      { id: "3", name: "Lucy", score: 2900 },
+      { id: "4", name: "Ana", score: 2100 },
+      { id: "5", name: "Regi", score: 2100 },
+      { id: "6", name: "Cam", score: 2100 },
+      { id: "7", name: "Mar", score: 1500 },
+      { id: "8", name: "Fer", score: 1500 },
+      { id: "9", name: "Ximena", score: 900 },
+      { id: "10", name: "Andy", score: 0 },
     ]);
   }
 

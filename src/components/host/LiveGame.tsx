@@ -7,6 +7,7 @@ import type { Game } from "../../types/Game";
 import type { HostFetch } from "../../types/Host";
 import type { IceBreaker } from "../../types/IceBreaker";
 import type { SessionInfo } from "./SessionWizard";
+import { placesOf } from "../../lib/ranking";
 
 interface QuestionStat {
   text: string;
@@ -527,6 +528,8 @@ type RankedPlayer = Game["players"][number] & { gained: number };
 
 function RankingBoard({ ranking, limit = 5, showGained = true }: { ranking: RankedPlayer[]; limit?: number; showGained?: boolean }) {
   const top = ranking.slice(0, limit);
+  // Mismo puntaje = mismo lugar (lib/ranking.ts).
+  const places = placesOf(ranking);
   const max = Math.max(1, ...top.map((p) => p.score));
   const medal = ["bg-gradient-to-r from-yellow-300 to-amber-400 text-purple-950", "bg-slate-200 text-purple-950", "bg-amber-700 text-white"];
 
@@ -551,7 +554,7 @@ function RankingBoard({ ranking, limit = 5, showGained = true }: { ranking: Rank
             transition={{ duration: 0.8, delay: 0.1 + 0.06 * i }}
           />
           <div className="relative flex items-center gap-3">
-            <span className={`grid size-9 shrink-0 place-items-center rounded-full font-display font-semibold ${medal[i] ?? "bg-white/10 text-white"}`}>{i + 1}</span>
+            <span className={`grid size-9 shrink-0 place-items-center rounded-full font-display font-semibold ${medal[(places[i] ?? 0) - 1] ?? "bg-white/10 text-white"}`}>{places[i]}</span>
             <span className="min-w-0 flex-1 truncate text-lg font-bold">{player.name}</span>
             {showGained && player.gained > 0 && (
               <span className="shrink-0 rounded-full bg-green-500/20 px-2 py-0.5 text-xs font-extrabold text-green-300">+{player.gained}</span>
